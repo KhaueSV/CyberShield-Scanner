@@ -1,0 +1,4 @@
+[
+  {"id": "demo-padrao", "name": "Página padrão", "url": "http://demo:8081/padrao"},
+  {"id": "demo-configurada", "name": "Página configurada", "url": "http://demo:8081/configurada"}
+]

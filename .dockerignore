@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+.pytest_cache
+**/__pycache__
+data
+docs
+tests
+config/targets.local.json
+config/*.pem
+.env

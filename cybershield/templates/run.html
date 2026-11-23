@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ run.service_name }} | CyberShield Scanner{% endblock %}
+{% block content %}
+  <a class="back" href="{{ url_for('dashboard', _anchor='historico') }}"><span aria-hidden="true">‹</span> Voltar ao histórico</a>
+  <header class="intro detail-intro">
+    <div>
+      <h1>{{ run.service_name }}</h1>
+      <p class="endpoint">{{ run.url }}</p>
+      <p class="run-date">Verificação #{{ run.id }} · <time datetime="{{ run.created_at }}">{{ run.created_at|local_date }}</time> · {{ timezone }}</p>
+    </div>
+    <div class="downloads" aria-label="Relatórios">
+      <a class="button button-outline" href="{{ url_for('download_json', run_id=run.id) }}">Baixar JSON</a>
+      <a class="button" href="{{ url_for('download_report', run_id=run.id) }}">Baixar PDF <span aria-hidden="true">↓</span></a>
+    </div>
+  </header>
+  <section aria-labelledby="titulo-resultado">
+    <header class="section-head">
+      <h2 id="titulo-resultado">Resultado da verificação</h2>
+      {% if run.review_count %}
+        <span class="pill pill-review">{{ run.review_count }} {{ 'ponto' if run.review_count == 1 else 'pontos' }} para revisão</span>
+      {% else %}
+        <span class="pill pill-ok">Em ordem</span>
+      {% endif %}
+    </header>
+    <ul class="panel checks" aria-label="Itens verificados">
+      {% for check in run.checks %}
+        <li>
+          <div class="check-title">
+            <h3>{{ check.title }}</h3>
+            <span class="pill pill-{{ check.status }}">{{ status_labels[check.status] }}</span>
+          </div>
+          <div class="check-copy">
+            <p>{{ check.observation }}</p>
+            {% if check.action %}<p>{{ check.action }}</p>{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="comparison" aria-labelledby="titulo-comparacao">
+    <header class="section-head">
+      <h2 id="titulo-comparacao">Comparação com a execução anterior</h2>
+      {% if baseline %}
+        <a class="comparison-link" href="{{ url_for('run_detail', run_id=baseline.id) }}">Verificação #{{ baseline.id }} · {{ baseline.created_at|local_date }}</a>
+      {% endif %}
+    </header>
+    {% if changes %}
+      <ul class="panel checks" aria-label="Mudanças observadas">
+        {% for change in changes %}
+          <li>
+            <div class="check-title">
+              <h3>{{ change.title }}</h3>
+              <span class="pill pill-{{ {'regression':'review', 'recovery':'ok', 'evidence_changed':'skipped'}[change.kind] }}">{{ change_labels[change.kind] }}</span>
+            </div>
+            <div class="check-copy">
+              <p>{{ status_labels.get(change.previous, 'Sem registro') }} <span aria-hidden="true">→</span><span class="visually-hidden"> passou para </span> {{ status_labels.get(change.current, 'Sem registro') }}</p>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% elif baseline %}
+      <div class="panel empty">Os estados verificados permaneceram iguais.</div>
+    {% else %}
+      <div class="panel empty">Ainda não há uma execução anterior para este serviço e endereço.</div>
+    {% endif %}
+  </section>
+{% endblock %}

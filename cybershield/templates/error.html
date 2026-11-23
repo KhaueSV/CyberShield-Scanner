@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Erro {{ code }} | CyberShield Scanner{% endblock %}
+{% block content %}
+  <header class="intro">
+    <h1>Erro {{ code }}</h1>
+    <p>{{ message }}</p>
+  </header>
+  <a class="button" href="{{ url_for('dashboard') }}">Abrir painel</a>
+{% endblock %}

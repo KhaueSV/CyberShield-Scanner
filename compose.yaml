@@ -1,0 +1,33 @@
+services:
+  dashboard:
+    build: .
+    environment:
+      CYBERSHIELD_BIND: 0.0.0.0
+      CYBERSHIELD_INVENTORY: /app/config/targets.docker.json
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - audits:/app/data
+    depends_on:
+      demo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health', timeout=2).close()"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  demo:
+    build: .
+    command: ["python", "-m", "cybershield.demo", "--host", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/configurada', timeout=2).close()"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  audits:

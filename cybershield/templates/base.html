@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CyberShield Scanner{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+  <header class="top">
+    <div class="container top-inner">
+      <a class="brand" href="{{ url_for('dashboard') }}">
+        <span class="mark" aria-hidden="true"></span>
+        CyberShield <span>Scanner</span>
+      </a>
+      <nav aria-label="Menu principal">
+        <a href="{{ url_for('dashboard', _anchor='nova-verificacao') }}">Verificar</a>
+        <a href="{{ url_for('dashboard', _anchor='historico') }}">Histórico</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container main" id="conteudo">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

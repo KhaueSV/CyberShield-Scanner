@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Painel | CyberShield Scanner{% endblock %}
+{% block content %}
+  <header class="intro">
+    <h1>Painel de segurança</h1>
+    <p>Verifique a conexão TCP, os cabeçalhos HTTP e o certificado TLS dos serviços cadastrados.</p>
+  </header>
+  <dl class="metrics">
+    <div class="metric"><dt>Serviços cadastrados</dt><dd>{{ services|length }}</dd></div>
+    <div class="metric"><dt>Verificações registradas</dt><dd>{{ total }}</dd></div>
+    <div class="metric"><dt>Pontos na última verificação</dt><dd>{{ latest.review_count if latest else '—' }}</dd></div>
+  </dl>
+  <section class="panel launch" id="nova-verificacao" aria-labelledby="titulo-verificacao">
+    <div>
+      <h2 id="titulo-verificacao">Nova verificação</h2>
+      <p>Selecione um serviço do inventário.</p>
+    </div>
+    <form method="post" action="{{ url_for('create_run') }}">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <label for="service_id" class="visually-hidden">Serviço</label>
+      <select name="service_id" id="service_id" required>
+        {% for service in services %}
+          <option value="{{ service.id }}">{{ service.name }}</option>
+        {% endfor %}
+      </select>
+      <button class="button" type="submit">Verificar serviço <span aria-hidden="true">↗</span></button>
+    </form>
+  </section>
+  <section id="historico" aria-labelledby="titulo-historico">
+    <header class="section-head">
+      <h2 id="titulo-historico">Histórico</h2>
+      {% if recent %}<p>{{ recent|length }} {{ 'registro recente' if recent|length == 1 else 'registros recentes' }}</p>{% endif %}
+    </header>
+    {% if recent %}
+      <div class="panel">
+        <ul class="history" aria-label="Verificações recentes">
+          {% for run in recent %}
+            <li>
+              <a href="{{ url_for('run_detail', run_id=run.id) }}">
+                <div class="history-main"><strong>{{ run.service_name }}</strong><span>{{ run.url }}</span></div>
+                <span class="history-date"><time datetime="{{ run.created_at }}">{{ run.created_at|local_date }}</time></span>
+                <div class="history-state">
+                  {% if run.review_count %}
+                    <span class="pill pill-review">{{ run.review_count }} {{ 'ponto' if run.review_count == 1 else 'pontos' }} para revisão</span>
+                  {% else %}
+                    <span class="pill pill-ok">Em ordem</span>
+                  {% endif %}
+                  <span class="chevron" aria-hidden="true">›</span>
+                </div>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% else %}
+      <div class="panel empty">As verificações aparecem aqui após a primeira execução.</div>
+    {% endif %}
+  </section>
+{% endblock %}
