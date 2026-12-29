@@ -6,10 +6,14 @@ import ssl
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from time import monotonic
+from urllib.parse import urlsplit
 
-import requests
+from requests.structures import CaseInsensitiveDict
+from urllib3 import HTTPConnectionPool, HTTPSConnectionPool, Timeout
+from urllib3.exceptions import HTTPError
 
 from .config import Service
+from .network import NetworkPolicy
 
 EXPIRY_WARNING_DAYS = 30
 FRAME_ANCESTORS = re.compile(r"(?:^|;)\s*frame-ancestors\s+([^;]+)", re.I)
@@ -36,16 +40,6 @@ def make_tls_context(ca_bundle: str) -> ssl.SSLContext:
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_verify_locations(cafile=ca_bundle)
     return context
-
-
-class TLSAdapter(requests.adapters.HTTPAdapter):
-    def __init__(self, context):
-        self.context = context
-        super().__init__()
-
-    def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
-        super().init_poolmanager(connections, maxsize, block=block,
-                                 ssl_context=self.context, **pool_kwargs)
 
 
 def _header_checks(headers, scheme):
@@ -96,9 +90,9 @@ def _header_checks(headers, scheme):
                     positive if passes else negative, "" if passes else action)
 
 
-def _check_tls(service, context, timeout):
+def _check_tls(service, context, timeout, *, address):
     try:
-        with socket.create_connection((service.host, service.port), timeout=timeout) as connection:
+        with socket.create_connection((address, service.port), timeout=timeout) as connection:
             with context.wrap_socket(connection, server_hostname=service.host) as secure:
                 expiry = datetime.fromtimestamp(
                     ssl.cert_time_to_seconds(secure.getpeercert()["notAfter"]), tz=timezone.utc
@@ -121,10 +115,16 @@ def _check_tls(service, context, timeout):
     )
 
 
-def run_checks(service: Service, context: ssl.SSLContext, ca_bundle: str, timeout: float) -> list[Check]:
+def run_checks(service: Service, context: ssl.SSLContext, timeout: float, policy: NetworkPolicy) -> list[Check]:
+    try:
+        address = policy.resolve(service.host, service.port)
+    except PermissionError as error:
+        return [Check("scope", "Escopo autorizado", "error", str(error))]
+    except (OSError, ValueError):
+        return [Check("scope", "Escopo autorizado", "error", "Não foi possível validar o endereço do serviço.")]
     started = monotonic()
     try:
-        with socket.create_connection((service.host, service.port), timeout=timeout):
+        with socket.create_connection((address, service.port), timeout=timeout):
             elapsed_ms = max(1, round((monotonic() - started) * 1000))
     except OSError:
         return [
@@ -137,7 +137,7 @@ def run_checks(service: Service, context: ssl.SSLContext, ca_bundle: str, timeou
     checks = [Check("tcp", "Conectividade TCP", "ok",
                     f"Porta cadastrada ({service.port}) acessível em {elapsed_ms} ms.")]
     if service.scheme == "https":
-        tls = _check_tls(service, context, timeout)
+        tls = _check_tls(service, context, timeout, address=address)
         checks.append(tls)
         if tls.status == "error":
             checks.append(Check("http", "Resposta HTTP", "skipped", "Validação TLS não concluída."))
@@ -148,15 +148,22 @@ def run_checks(service: Service, context: ssl.SSLContext, ca_bundle: str, timeou
                             "Para serviços reais, configure HTTPS e cadastre a URL correspondente."))
 
     try:
-        with requests.Session() as session:
-            session.trust_env = False
-            session.verify = ca_bundle
-            session.mount("https://", TLSAdapter(context))
-            session.headers["User-Agent"] = "CyberShield-Scanner/1.0"
-            with session.head(service.url, timeout=timeout, allow_redirects=False, stream=True) as response:
-                status = response.status_code
-                headers = response.headers
-    except (requests.RequestException, ValueError):
+        if service.scheme == "https":
+            pool = HTTPSConnectionPool(address, port=service.port, ssl_context=context,
+                                       server_hostname=service.host, assert_hostname=service.host)
+        else:
+            pool = HTTPConnectionPool(address, port=service.port)
+        url = urlsplit(service.url)
+        with pool as connection_pool:
+            response = connection_pool.urlopen("HEAD", url.path or "/", redirect=False, retries=False,
+                                               preload_content=False, timeout=Timeout(total=timeout),
+                                               headers={"Host": url.netloc, "User-Agent": "CyberShield-Scanner/1.0"})
+            try:
+                status = response.status
+                headers = CaseInsensitiveDict((name, response.headers[name]) for name in response.headers)
+            finally:
+                response.close()
+    except (HTTPError, OSError, ValueError):
         checks.append(Check("http", "Resposta HTTP", "error", "A requisição HEAD não foi concluída.",
                             "Confirme que a rota cadastrada atende requisições HEAD."))
         return checks

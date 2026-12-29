@@ -57,6 +57,8 @@ def app_settings(tmp_path, local_demo):
         "INVENTORY_PATH": inventory,
         "DATABASE_PATH": tmp_path / "audits.sqlite3",
         "CHECK_TIMEOUT": 1.0,
+        "ALLOWED_HOSTS": "127.0.0.1",
+        "PRIVATE_CIDRS": "127.0.0.1/32",
     }
 
 

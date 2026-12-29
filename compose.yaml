@@ -4,6 +4,8 @@ services:
     environment:
       CYBERSHIELD_BIND: 0.0.0.0
       CYBERSHIELD_INVENTORY: /app/config/targets.docker.json
+      CYBERSHIELD_ALLOWED_HOSTS: demo
+      CYBERSHIELD_PRIVATE_CIDRS: 172.30.91.2/32
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -21,6 +23,9 @@ services:
   demo:
     build: .
     command: ["python", "-m", "cybershield.demo", "--host", "0.0.0.0"]
+    networks:
+      default:
+        ipv4_address: 172.30.91.2
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/configurada', timeout=2).close()"]
       interval: 4s
@@ -31,3 +36,9 @@ services:
 
 volumes:
   audits:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.91.0/28

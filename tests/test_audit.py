@@ -9,6 +9,7 @@ import requests
 from cybershield.audit import _check_tls, make_tls_context, run_checks
 from cybershield.config import Service
 from cybershield.demo import DemoPage
+from cybershield.network import NetworkPolicy
 from conftest import running_server
 
 
@@ -16,7 +17,7 @@ def statuses(url, port, bundle=None):
     bundle = str(bundle or requests.certs.where())
     scheme = url.split(":", 1)[0]
     checks = run_checks(Service("demo", "Demo", url, scheme, "127.0.0.1", port),
-                        make_tls_context(bundle), bundle, 1.0)
+                        make_tls_context(bundle), 1.0, NetworkPolicy.parse("127.0.0.1", "127.0.0.1/32"))
     return {check.code: check.status for check in checks}
 
 
@@ -120,5 +121,5 @@ def test_certificate_validation_without_network(certificate_authority, monkeypat
 
     monkeypatch.setattr(socket, "create_connection", lambda *_args, **_kwargs: nullcontext(None))
     service = Service("tls", "TLS local", "https://127.0.0.1/", "https", "127.0.0.1", 443)
-    check = _check_tls(service, InMemoryTransport(), 1.0)
+    check = _check_tls(service, InMemoryTransport(), 1.0, address="127.0.0.1")
     assert check.status == expected

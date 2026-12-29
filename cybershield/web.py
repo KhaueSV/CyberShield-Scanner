@@ -1,5 +1,6 @@
 """Local dashboard, inventory selection and PDF download."""
 
+import hashlib
 import hmac
 import os
 import secrets
@@ -16,6 +17,7 @@ from werkzeug.exceptions import SecurityError
 from .audit import STATUS_LABELS, make_tls_context, run_checks
 from .comparison import CHANGE_LABELS, compare_runs
 from .config import load_inventory
+from .network import NetworkPolicy
 from .report import make_report
 from .storage import Store
 
@@ -38,6 +40,8 @@ def create_app(overrides=None):
         CA_BUNDLE=os.environ.get("CYBERSHIELD_CA_BUNDLE", requests.certs.where()),
         TIMEZONE=os.environ.get("CYBERSHIELD_TIMEZONE", "America/Sao_Paulo"),
         CHECK_TIMEOUT=3.0,
+        ALLOWED_HOSTS=os.environ.get("CYBERSHIELD_ALLOWED_HOSTS", ""),
+        PRIVATE_CIDRS=os.environ.get("CYBERSHIELD_PRIVATE_CIDRS", ""),
         TRUSTED_HOSTS=["127.0.0.1", "localhost", "[::1]"],
         MAX_CONTENT_LENGTH=4096,
         SESSION_COOKIE_NAME="cybershield_session",
@@ -47,6 +51,7 @@ def create_app(overrides=None):
     if overrides:
         app.config.update(overrides)
     inventory = load_inventory(Path(app.config["INVENTORY_PATH"]))
+    policy = NetworkPolicy.parse(app.config["ALLOWED_HOSTS"], app.config["PRIVATE_CIDRS"])
     store = Store(Path(app.config["DATABASE_PATH"]))
     ca_bundle = str(app.config["CA_BUNDLE"])
     tls_context = make_tls_context(ca_bundle)
@@ -112,7 +117,7 @@ def create_app(overrides=None):
         if not audit_lock.acquire(blocking=False):
             abort(409)
         try:
-            checks = run_checks(service, tls_context, ca_bundle, app.config["CHECK_TIMEOUT"])
+            checks = run_checks(service, tls_context, app.config["CHECK_TIMEOUT"], policy)
             run_id = store.save(service, checks)
         finally:
             audit_lock.release()
@@ -140,6 +145,7 @@ def create_app(overrides=None):
             changes=[asdict(change) for change in compare_runs(baseline, run)],
         )
         response.headers["Content-Disposition"] = f'attachment; filename="cybershield-verificacao-{run.id}.json"'
+        response.headers["X-Report-SHA256"] = hashlib.sha256(response.get_data()).hexdigest()
         return response
 
     @app.get("/runs/<int:run_id>/report.pdf")
@@ -147,10 +153,13 @@ def create_app(overrides=None):
         run = store.get(run_id)
         if run is None:
             abort(404)
-        return send_file(
-            make_report(run, local_date(run.created_at), display_zone.key),
+        report = make_report(run, local_date(run.created_at), display_zone.key)
+        response = send_file(
+            report,
             mimetype="application/pdf", as_attachment=True,
             download_name=f"cybershield-verificacao-{run.id}.pdf",
         )
+        response.headers["X-Report-SHA256"] = hashlib.sha256(report.getbuffer()).hexdigest()
+        return response
 
     return app

@@ -68,6 +68,8 @@ As checagens refletem uma rota e um momento específicos. Cada execução começ
 
 Copie `config/targets.json` para `config/targets.local.json` e edite a lista. Use apenas serviços que você opera ou está autorizado a verificar. O domínio abaixo é ilustrativo.
 
+Cada destino precisa aparecer por nome exato em `CYBERSHIELD_ALLOWED_HOSTS`, com vírgulas entre os nomes. Para a demonstração fora do Docker, configure `CYBERSHIELD_ALLOWED_HOSTS=127.0.0.1` e `CYBERSHIELD_PRIVATE_CIDRS=127.0.0.1/32`. Redes internas autorizadas exigem as duas configurações. Link-local e endereços de metadados bloqueados pela política continuam inacessíveis. Os downloads JSON e PDF incluem `X-Report-SHA256` calculado sobre os bytes entregues.
+
 ```json
 [
   {"id": "portal", "name": "Portal interno", "url": "https://portal.exemplo.test/status"}
